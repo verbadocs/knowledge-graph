@@ -98,7 +98,7 @@ const RawEnv = z
     // Determine vector DB (explicit wins; else infer)
     const vectorDb: z.infer<typeof VectorDbEnum> =
       v.VECTOR_DB ??
-      (v.QDRANT_URL ? "qdrant" : v.CHROMA_COLLECTION ? "chroma" : "none");
+      (v.QDRANT_URL ? "qdrant" : (v.CHROMA_COLLECTION || v.CHROMA_API_KEY || v.CHROMA_HOST) ? "chroma" : "none");
 
     const chromaPort = v.CHROMA_PORT ? Number(v.CHROMA_PORT) : undefined;
     if (v.CHROMA_PORT && Number.isNaN(chromaPort)) {
@@ -123,7 +123,7 @@ const RawEnv = z
         ? { url: v.QDRANT_URL, apiKey: v.QDRANT_API_KEY }
         : undefined,
 
-      chroma: v.CHROMA_COLLECTION
+      chroma: (v.CHROMA_COLLECTION || v.CHROMA_API_KEY || v.CHROMA_HOST)
         ? {
             // Cloud (use these if provided)
             apiKey: v.CHROMA_API_KEY,
@@ -134,7 +134,7 @@ const RawEnv = z
             port: chromaPort,
             ssl: chromaSsl,
             // Common
-            collection: v.CHROMA_COLLECTION,
+            collection: v.CHROMA_COLLECTION, // This can now be undefined
             space: v.CHROMA_SPACE ?? "cosine",
           }
         : undefined,
@@ -184,8 +184,9 @@ export function getEnvFrom(startDir: string): ResolvedEnv {
   }
   if (parsed.vectorDb === "chroma") {
     const c = parsed.chroma;
-    if (!c?.collection)
-      throw new Error("CHROMA_COLLECTION is required for Chroma");
+    if (!c) {
+      throw new Error("Chroma configuration is required when VECTOR_DB=chroma");
+    }
     const hasCloud = !!(c.apiKey && c.tenant && c.database);
     const hasSelfHosted = !!c.host; // port/ssl optional
     if (!hasCloud && !hasSelfHosted) {
@@ -193,6 +194,7 @@ export function getEnvFrom(startDir: string): ResolvedEnv {
         "Configure Chroma Cloud (CHROMA_API_KEY, CHROMA_TENANT, CHROMA_DATABASE) or self-hosted (CHROMA_HOST[, CHROMA_PORT, CHROMA_SSL])"
       );
     }
+    // Note: collection name is now optional and can be provided dynamically
   }
 
   const resolvedModelDimension = resolveModelDimension(

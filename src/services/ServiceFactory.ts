@@ -30,9 +30,14 @@ export class ServiceFactory {
     );
   }
 
-  createVectorStore(): IVectorStore {
+  createVectorStore(collectionNameOverride?: string): IVectorStore {
     const { vectorDb, qdrant, chroma, resolvedModelDimension } = this.env;
-    if (vectorDb === "chroma" && chroma?.collection) {
+    if (vectorDb === "chroma" && chroma) {
+      const collectionName = collectionNameOverride || chroma.collection;
+      if (!collectionName) {
+        throw new Error("Collection name must be provided either via environment (CHROMA_COLLECTION) or as a parameter");
+      }
+      
       return new ChromaVectorStore(this.rootDir, {
         apiKey: chroma.apiKey, // if using Cloud
         tenant: chroma.tenant,
@@ -40,7 +45,7 @@ export class ServiceFactory {
         host: chroma.host, // if self-hosted
         port: chroma.port,
         ssl: chroma.ssl,
-        collection: chroma.collection,
+        collection: collectionName,
         space: chroma.space ?? "cosine",
         dimension: resolvedModelDimension,
       }) as unknown as IVectorStore;

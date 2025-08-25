@@ -17460,7 +17460,7 @@ var RawEnv = external_exports.object({
   const provider = v.EMBEDDER_PROVIDER;
   const modelId = v.MODEL_ID;
   const compatBase = v.OPENAI_COMPATIBLE_BASE_URL?.trim().length ? v.OPENAI_COMPATIBLE_BASE_URL : "https://api.openai.com/v1";
-  const vectorDb = v.VECTOR_DB ?? (v.QDRANT_URL ? "qdrant" : v.CHROMA_COLLECTION ? "chroma" : "none");
+  const vectorDb = v.VECTOR_DB ?? (v.QDRANT_URL ? "qdrant" : v.CHROMA_COLLECTION || v.CHROMA_API_KEY || v.CHROMA_HOST ? "chroma" : "none");
   const chromaPort = v.CHROMA_PORT ? Number(v.CHROMA_PORT) : void 0;
   if (v.CHROMA_PORT && Number.isNaN(chromaPort)) {
     throw new Error("CHROMA_PORT must be numeric");
@@ -17479,7 +17479,7 @@ var RawEnv = external_exports.object({
     vectorDb,
     // "qdrant" | "chroma" | "none"
     qdrant: v.QDRANT_URL ? { url: v.QDRANT_URL, apiKey: v.QDRANT_API_KEY } : void 0,
-    chroma: v.CHROMA_COLLECTION ? {
+    chroma: v.CHROMA_COLLECTION || v.CHROMA_API_KEY || v.CHROMA_HOST ? {
       // Cloud (use these if provided)
       apiKey: v.CHROMA_API_KEY,
       tenant: v.CHROMA_TENANT,
@@ -17490,6 +17490,7 @@ var RawEnv = external_exports.object({
       ssl: chromaSsl,
       // Common
       collection: v.CHROMA_COLLECTION,
+      // This can now be undefined
       space: v.CHROMA_SPACE ?? "cosine"
     } : void 0
   };
@@ -17526,8 +17527,9 @@ function getEnvFrom(startDir) {
   }
   if (parsed.vectorDb === "chroma") {
     const c = parsed.chroma;
-    if (!c?.collection)
-      throw new Error("CHROMA_COLLECTION is required for Chroma");
+    if (!c) {
+      throw new Error("Chroma configuration is required when VECTOR_DB=chroma");
+    }
     const hasCloud = !!(c.apiKey && c.tenant && c.database);
     const hasSelfHosted = !!c.host;
     if (!hasCloud && !hasSelfHosted) {
@@ -19898,9 +19900,13 @@ var ServiceFactory = class {
       modelId
     );
   }
-  createVectorStore() {
+  createVectorStore(collectionNameOverride) {
     const { vectorDb, qdrant, chroma, resolvedModelDimension } = this.env;
-    if (vectorDb === "chroma" && chroma?.collection) {
+    if (vectorDb === "chroma" && chroma) {
+      const collectionName = collectionNameOverride || chroma.collection;
+      if (!collectionName) {
+        throw new Error("Collection name must be provided either via environment (CHROMA_COLLECTION) or as a parameter");
+      }
       return new ChromaVectorStore(this.rootDir, {
         apiKey: chroma.apiKey,
         // if using Cloud
@@ -19910,7 +19916,7 @@ var ServiceFactory = class {
         // if self-hosted
         port: chroma.port,
         ssl: chroma.ssl,
-        collection: chroma.collection,
+        collection: collectionName,
         space: chroma.space ?? "cosine",
         dimension: resolvedModelDimension
       });

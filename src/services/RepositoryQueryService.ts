@@ -14,14 +14,14 @@ export interface QueryResult {
   timestamp: string;
 }
 
-export async function queryRepository(question: string): Promise<QueryResult> {
+export async function queryRepository(question: string, collectionName?: string): Promise<QueryResult> {
   // Initialize services for current working directory
   const workspaceRoot = process.cwd();
   const services = await new ServiceFactory().init(workspaceRoot);
 
-  // Get embedder and vector store
+  // Get embedder and vector store (with optional collection override)
   const embedder = services.createEmbedder();
-  const vectorStore = services.createVectorStore();
+  const vectorStore = services.createVectorStore(collectionName);
 
   // Initialize vector store if needed
   await vectorStore.initialize();

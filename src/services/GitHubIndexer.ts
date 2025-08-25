@@ -12,8 +12,11 @@ export async function indexGitHubRepo(githubUrl: string, progressCallback: (data
   let tempDir: string | null = null;
   
   try {
-    // Extract repo name from URL
-    const repoName = githubUrl.split('/').pop()?.replace('.git', '') || 'repo';
+    // Extract owner.repo from URL for collection naming
+    const urlParts = githubUrl.replace('https://github.com/', '').replace('.git', '').split('/');
+    const owner = urlParts[0] || 'unknown';
+    const repoName = urlParts[1] || 'repo';
+    const collectionName = `${owner}.${repoName}`;
     
     progressCallback({
       type: 'progress',
@@ -59,13 +62,13 @@ export async function indexGitHubRepo(githubUrl: string, progressCallback: (data
     progressCallback({
       type: 'progress',
       step: 'initializing',
-      message: 'Initializing embedder and vector store...',
+      message: `Initializing embedder and vector store for collection: ${collectionName}`,
       timestamp: new Date().toISOString()
     });
 
     const services = await new ServiceFactory().init(tempDir);
     const embedder = services.createEmbedder();
-    const vectorStore = services.createVectorStore();
+    const vectorStore = services.createVectorStore(collectionName);
     
     await vectorStore.initialize();
 
