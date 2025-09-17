@@ -1,0 +1,14 @@
+This is a sample text file.
+
+It contains some example content that you can use for testing or demonstration purposes.
+
+Here are a few lines with different types of content:
+- A list item
+- Another list item
+- Some special characters: !@#$%^&*()
+- Words with various cases: UPPERCASE, lowercase, MiXeD
+- Punctuation examples: Hello, world! How are you?
+- File extensions: .txt, .json, .py, .js
+- Dates and times: 2023-12-25, 14:30:00
+
+Feel free to modify this content as needed for your project.
