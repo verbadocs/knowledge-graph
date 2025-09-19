@@ -1,1 +1,1791 @@
 [2025-09-18T20:40:26-07:00] Claude session started
+
+[2025-09-18T20:41:07-07:00] User Prompt: Can you create me a function that writes to s3. in PYTHON
+
+
+FILE: s3_writer.py
+----------------------------------------
+import boto3
+from botocore.exceptions import ClientError
+import logging
+from typing import Optional, Union
+import io
+
+def write_to_s3(
+    bucket_name: str,
+    key: str,
+    data: Union[str, bytes, io.IOBase],
+    aws_access_key_id: Optional[str] = None,
+    aws_secret_access_key: Optional[str] = None,
+    aws_session_token: Optional[str] = None,
+    region_name: str = 'us-east-1',
+    content_type: Optional[str] = None
+) -> bool:
+    """
+    Write data to an S3 bucket.
+
+    Args:
+        bucket_name: Name of the S3 bucket
+        key: S3 object key (file path in bucket)
+        data: Data to write (string, bytes, or file-like object)
+        aws_access_key_id: AWS access key (optional if using IAM roles/env vars)
+        aws_secret_access_key: AWS secret key (optional if using IAM roles/env vars)
+        aws_session_token: AWS session token (optional)
+        region_name: AWS region (default: us-east-1)
+        content_type: Content type for the object (optional)
+
+    Returns:
+        bool: True if successful, False otherwise
+    """
+    try:
+        # Create S3 client
+        s3_client = boto3.client(
+            's3',
+            aws_access_key_id=aws_access_key_id,
+            aws_secret_access_key=aws_secret_access_key,
+            aws_session_token=aws_session_token,
+            region_name=region_name
+        )
+
+        # Prepare upload arguments
+        upload_args = {}
+        if content_type:
+            upload_args['ContentType'] = content_type
+
+        # Handle different data types
+        if isinstance(data, str):
+            # Convert string to bytes
+            data = data.encode('utf-8')
+            if not content_type:
+                upload_args['ContentType'] = 'text/plain; charset=utf-8'
+
+        if isinstance(data, bytes):
+            # Upload bytes data
+            s3_client.put_object(
+                Bucket=bucket_name,
+                Key=key,
+                Body=data,
+                **upload_args
+            )
+        elif hasattr(data, 'read'):
+            # Upload file-like object
+            s3_client.upload_fileobj(data, bucket_name, key, ExtraArgs=upload_args)
+        else:
+            raise ValueError("Data must be string, bytes, or file-like object")
+
+        logging.info(f"Successfully uploaded {key} to {bucket_name}")
+        return True
+
+    except ClientError as e:
+        logging.error(f"Failed to upload {key} to {bucket_name}: {e}")
+        return False
+    except Exception as e:
+        logging.error(f"Unexpected error uploading {key} to {bucket_name}: {e}")
+        return False
+
+
+def write_file_to_s3(
+    local_file_path: str,
+    bucket_name: str,
+    s3_key: str,
+    aws_access_key_id: Optional[str] = None,
+    aws_secret_access_key: Optional[str] = None,
+    aws_session_token: Optional[str] = None,
+    region_name: str = 'us-east-1'
+) -> bool:
+    """
+    Upload a local file to S3.
+
+    Args:
+        local_file_path: Path to the local file to upload
+        bucket_name: Name of the S3 bucket
+        s3_key: S3 object key (file path in bucket)
+        aws_access_key_id: AWS access key (optional if using IAM roles/env vars)
+        aws_secret_access_key: AWS secret key (optional if using IAM roles/env vars)
+        aws_session_token: AWS session token (optional)
+        region_name: AWS region (default: us-east-1)
+
+    Returns:
+        bool: True if successful, False otherwise
+    """
+    try:
+        # Create S3 client
+        s3_client = boto3.client(
+            's3',
+            aws_access_key_id=aws_access_key_id,
+            aws_secret_access_key=aws_secret_access_key,
+            aws_session_token=aws_session_token,
+            region_name=region_name
+        )
+
+        # Upload the file
+        s3_client.upload_file(local_file_path, bucket_name, s3_key)
+
+        logging.info(f"Successfully uploaded {local_file_path} to s3://{bucket_name}/{s3_key}")
+        return True
+
+    except FileNotFoundError:
+        logging.error(f"Local file not found: {local_file_path}")
+        return False
+    except ClientError as e:
+        logging.error(f"Failed to upload {local_file_path} to s3://{bucket_name}/{s3_key}: {e}")
+        return False
+    except Exception as e:
+        logging.error(f"Unexpected error uploading {local_file_path}: {e}")
+        return False
+
+
+# Example usage
+if __name__ == "__main__":
+    # Example 1: Write string data to S3
+    success = write_to_s3(
+        bucket_name="my-bucket",
+        key="data/my-file.txt",
+        data="Hello, S3!",
+        aws_access_key_id="YOUR_ACCESS_KEY",
+        aws_secret_access_key="YOUR_SECRET_KEY"
+    )
+
+    # Example 2: Write bytes data to S3
+    success = write_to_s3(
+        bucket_name="my-bucket",
+        key="data/binary-file.bin",
+        data=b"Binary data here",
+        content_type="application/octet-stream"
+    )
+
+    # Example 3: Upload a local file
+    success = write_file_to_s3(
+        local_file_path="/path/to/local/file.txt",
+        bucket_name="my-bucket",
+        s3_key="uploads/file.txt"
+    )
+
+[2025-09-18T20:41:57-07:00] User Prompt: Can you make a react application and move this function to a lambda function deployable from a cdk.
+
+
+FILE: package.json
+----------------------------------------
+{
+  "name": "s3-uploader-app",
+  "version": "0.1.0",
+  "private": true,
+  "dependencies": {
+    "@testing-library/jest-dom": "^5.16.4",
+    "@testing-library/react": "^13.3.0",
+    "@testing-library/user-event": "^13.5.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "react-scripts": "5.0.1",
+    "axios": "^1.4.0",
+    "web-vitals": "^2.1.4"
+  },
+  "scripts": {
+    "start": "react-scripts start",
+    "build": "react-scripts build",
+    "test": "react-scripts test",
+    "eject": "react-scripts eject",
+    "deploy-lambda": "cd lambda && npm run deploy"
+  },
+  "eslintConfig": {
+    "extends": [
+      "react-app",
+      "react-app/jest"
+    ]
+  },
+  "browserslist": {
+    "production": [
+      ">0.2%",
+      "not dead",
+      "not op_mini all"
+    ],
+    "development": [
+      "last 1 chrome version",
+      "last 1 firefox version",
+      "last 1 safari version"
+    ]
+  }
+}
+
+FILE: public/index.html
+----------------------------------------
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#000000" />
+    <meta
+      name="description"
+      content="S3 File Uploader Application"
+    />
+    <title>S3 File Uploader</title>
+  </head>
+  <body>
+    <noscript>You need to enable JavaScript to run this app.</noscript>
+    <div id="root"></div>
+  </body>
+</html>
+
+FILE: src/index.js
+----------------------------------------
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import './index.css';
+import App from './App';
+
+const root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>
+);
+
+FILE: src/index.css
+----------------------------------------
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
+    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background-color: #f5f5f5;
+}
+
+code {
+  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
+    monospace;
+}
+
+.container {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 20px;
+}
+
+.upload-card {
+  background: white;
+  border-radius: 8px;
+  padding: 24px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  margin-bottom: 20px;
+}
+
+.upload-area {
+  border: 2px dashed #ddd;
+  border-radius: 8px;
+  padding: 40px;
+  text-align: center;
+  transition: border-color 0.2s;
+}
+
+.upload-area:hover {
+  border-color: #007bff;
+}
+
+.upload-area.dragover {
+  border-color: #007bff;
+  background-color: #f8f9fa;
+}
+
+.file-input {
+  display: none;
+}
+
+.upload-button {
+  background-color: #007bff;
+  color: white;
+  border: none;
+  padding: 10px 20px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 16px;
+  margin: 10px;
+}
+
+.upload-button:hover {
+  background-color: #0056b3;
+}
+
+.upload-button:disabled {
+  background-color: #6c757d;
+  cursor: not-allowed;
+}
+
+.status-message {
+  padding: 10px;
+  border-radius: 4px;
+  margin: 10px 0;
+}
+
+.status-success {
+  background-color: #d4edda;
+  color: #155724;
+  border: 1px solid #c3e6cb;
+}
+
+.status-error {
+  background-color: #f8d7da;
+  color: #721c24;
+  border: 1px solid #f5c6cb;
+}
+
+.status-loading {
+  background-color: #d1ecf1;
+  color: #0c5460;
+  border: 1px solid #bee5eb;
+}
+
+.form-group {
+  margin-bottom: 15px;
+}
+
+.form-label {
+  display: block;
+  margin-bottom: 5px;
+  font-weight: bold;
+}
+
+.form-input {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 14px;
+}
+
+.form-input:focus {
+  outline: none;
+  border-color: #007bff;
+}
+
+FILE: src/App.js
+----------------------------------------
+import React, { useState } from 'react';
+import FileUploader from './components/FileUploader';
+import TextUploader from './components/TextUploader';
+import './App.css';
+
+function App() {
+  const [activeTab, setActiveTab] = useState('file');
+
+  return (
+    <div className="container">
+      <h1>S3 File Uploader</h1>
+
+      <div className="tabs">
+        <button
+          className={`tab ${activeTab === 'file' ? 'active' : ''}`}
+          onClick={() => setActiveTab('file')}
+        >
+          Upload File
+        </button>
+        <button
+          className={`tab ${activeTab === 'text' ? 'active' : ''}`}
+          onClick={() => setActiveTab('text')}
+        >
+          Upload Text
+        </button>
+      </div>
+
+      <div className="tab-content">
+        {activeTab === 'file' && <FileUploader />}
+        {activeTab === 'text' && <TextUploader />}
+      </div>
+    </div>
+  );
+}
+
+export default App;
+
+FILE: src/App.css
+----------------------------------------
+.tabs {
+  display: flex;
+  border-bottom: 2px solid #ddd;
+  margin-bottom: 20px;
+}
+
+.tab {
+  background: none;
+  border: none;
+  padding: 12px 24px;
+  cursor: pointer;
+  font-size: 16px;
+  border-bottom: 2px solid transparent;
+  transition: all 0.2s;
+}
+
+.tab:hover {
+  background-color: #f8f9fa;
+}
+
+.tab.active {
+  border-bottom-color: #007bff;
+  color: #007bff;
+  font-weight: bold;
+}
+
+.tab-content {
+  min-height: 400px;
+}
+
+FILE: src/components/FileUploader.js
+----------------------------------------
+import React, { useState, useRef } from 'react';
+import { uploadFileToS3 } from '../services/api';
+
+const FileUploader = () => {
+  const [file, setFile] = useState(null);
+  const [bucketName, setBucketName] = useState('');
+  const [s3Key, setS3Key] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [status, setStatus] = useState(null);
+  const [dragOver, setDragOver] = useState(false);
+  const fileInputRef = useRef(null);
+
+  const handleFileSelect = (selectedFile) => {
+    setFile(selectedFile);
+    if (!s3Key) {
+      setS3Key(selectedFile.name);
+    }
+    setStatus(null);
+  };
+
+  const handleFileInputChange = (e) => {
+    if (e.target.files && e.target.files[0]) {
+      handleFileSelect(e.target.files[0]);
+    }
+  };
+
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    setDragOver(true);
+  };
+
+  const handleDragLeave = (e) => {
+    e.preventDefault();
+    setDragOver(false);
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    setDragOver(false);
+
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+      handleFileSelect(e.dataTransfer.files[0]);
+    }
+  };
+
+  const handleUpload = async () => {
+    if (!file || !bucketName || !s3Key) {
+      setStatus({ type: 'error', message: 'Please fill in all fields and select a file' });
+      return;
+    }
+
+    setUploading(true);
+    setStatus({ type: 'loading', message: 'Uploading file...' });
+
+    try {
+      const result = await uploadFileToS3(file, bucketName, s3Key);
+
+      if (result.success) {
+        setStatus({ type: 'success', message: `File uploaded successfully to s3://${bucketName}/${s3Key}` });
+        setFile(null);
+        setS3Key('');
+        if (fileInputRef.current) {
+          fileInputRef.current.value = '';
+        }
+      } else {
+        setStatus({ type: 'error', message: result.error || 'Upload failed' });
+      }
+    } catch (error) {
+      setStatus({ type: 'error', message: 'Upload failed: ' + error.message });
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div className="upload-card">
+      <h2>Upload File to S3</h2>
+
+      <div className="form-group">
+        <label className="form-label">S3 Bucket Name</label>
+        <input
+          type="text"
+          className="form-input"
+          value={bucketName}
+          onChange={(e) => setBucketName(e.target.value)}
+          placeholder="my-bucket-name"
+        />
+      </div>
+
+      <div className="form-group">
+        <label className="form-label">S3 Key (file path)</label>
+        <input
+          type="text"
+          className="form-input"
+          value={s3Key}
+          onChange={(e) => setS3Key(e.target.value)}
+          placeholder="folder/filename.ext"
+        />
+      </div>
+
+      <div
+        className={`upload-area ${dragOver ? 'dragover' : ''}`}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        onClick={() => fileInputRef.current?.click()}
+      >
+        <input
+          ref={fileInputRef}
+          type="file"
+          className="file-input"
+          onChange={handleFileInputChange}
+        />
+
+        {file ? (
+          <div>
+            <p>Selected file: <strong>{file.name}</strong></p>
+            <p>Size: {(file.size / 1024 / 1024).toFixed(2)} MB</p>
+            <p>Click to choose a different file</p>
+          </div>
+        ) : (
+          <div>
+            <p>Drag and drop a file here, or click to select</p>
+          </div>
+        )}
+      </div>
+
+      <button
+        className="upload-button"
+        onClick={handleUpload}
+        disabled={uploading || !file || !bucketName || !s3Key}
+      >
+        {uploading ? 'Uploading...' : 'Upload to S3'}
+      </button>
+
+      {status && (
+        <div className={`status-message status-${status.type}`}>
+          {status.message}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default FileUploader;
+
+FILE: src/components/TextUploader.js
+----------------------------------------
+import React, { useState } from 'react';
+import { uploadTextToS3 } from '../services/api';
+
+const TextUploader = () => {
+  const [text, setText] = useState('');
+  const [bucketName, setBucketName] = useState('');
+  const [s3Key, setS3Key] = useState('');
+  const [contentType, setContentType] = useState('text/plain');
+  const [uploading, setUploading] = useState(false);
+  const [status, setStatus] = useState(null);
+
+  const handleUpload = async () => {
+    if (!text.trim() || !bucketName || !s3Key) {
+      setStatus({ type: 'error', message: 'Please fill in all fields' });
+      return;
+    }
+
+    setUploading(true);
+    setStatus({ type: 'loading', message: 'Uploading text...' });
+
+    try {
+      const result = await uploadTextToS3(text, bucketName, s3Key, contentType);
+
+      if (result.success) {
+        setStatus({ type: 'success', message: `Text uploaded successfully to s3://${bucketName}/${s3Key}` });
+        setText('');
+        setS3Key('');
+      } else {
+        setStatus({ type: 'error', message: result.error || 'Upload failed' });
+      }
+    } catch (error) {
+      setStatus({ type: 'error', message: 'Upload failed: ' + error.message });
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div className="upload-card">
+      <h2>Upload Text to S3</h2>
+
+      <div className="form-group">
+        <label className="form-label">S3 Bucket Name</label>
+        <input
+          type="text"
+          className="form-input"
+          value={bucketName}
+          onChange={(e) => setBucketName(e.target.value)}
+          placeholder="my-bucket-name"
+        />
+      </div>
+
+      <div className="form-group">
+        <label className="form-label">S3 Key (file path)</label>
+        <input
+          type="text"
+          className="form-input"
+          value={s3Key}
+          onChange={(e) => setS3Key(e.target.value)}
+          placeholder="folder/filename.txt"
+        />
+      </div>
+
+      <div className="form-group">
+        <label className="form-label">Content Type</label>
+        <select
+          className="form-input"
+          value={contentType}
+          onChange={(e) => setContentType(e.target.value)}
+        >
+          <option value="text/plain">text/plain</option>
+          <option value="text/html">text/html</option>
+          <option value="application/json">application/json</option>
+          <option value="text/csv">text/csv</option>
+          <option value="application/xml">application/xml</option>
+        </select>
+      </div>
+
+      <div className="form-group">
+        <label className="form-label">Text Content</label>
+        <textarea
+          className="form-input"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Enter your text content here..."
+          rows={10}
+          style={{ resize: 'vertical', minHeight: '150px' }}
+        />
+      </div>
+
+      <div style={{ marginBottom: '10px' }}>
+        <small>Character count: {text.length}</small>
+      </div>
+
+      <button
+        className="upload-button"
+        onClick={handleUpload}
+        disabled={uploading || !text.trim() || !bucketName || !s3Key}
+      >
+        {uploading ? 'Uploading...' : 'Upload to S3'}
+      </button>
+
+      {status && (
+        <div className={`status-message status-${status.type}`}>
+          {status.message}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default TextUploader;
+
+FILE: src/services/api.js
+----------------------------------------
+import axios from 'axios';
+
+const API_BASE_URL = process.env.REACT_APP_API_URL || 'https://your-api-gateway-url.execute-api.us-east-1.amazonaws.com/prod';
+
+export const uploadFileToS3 = async (file, bucketName, s3Key) => {
+  try {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('bucketName', bucketName);
+    formData.append('s3Key', s3Key);
+
+    const response = await axios.post(`${API_BASE_URL}/upload-file`, formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+      timeout: 30000, // 30 seconds timeout
+    });
+
+    return response.data;
+  } catch (error) {
+    console.error('File upload error:', error);
+
+    if (error.response) {
+      return {
+        success: false,
+        error: error.response.data.message || 'Server error occurred'
+      };
+    } else if (error.request) {
+      return {
+        success: false,
+        error: 'Network error - please check your connection'
+      };
+    } else {
+      return {
+        success: false,
+        error: error.message
+      };
+    }
+  }
+};
+
+export const uploadTextToS3 = async (text, bucketName, s3Key, contentType = 'text/plain') => {
+  try {
+    const payload = {
+      text,
+      bucketName,
+      s3Key,
+      contentType
+    };
+
+    const response = await axios.post(`${API_BASE_URL}/upload-text`, payload, {
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      timeout: 30000, // 30 seconds timeout
+    });
+
+    return response.data;
+  } catch (error) {
+    console.error('Text upload error:', error);
+
+    if (error.response) {
+      return {
+        success: false,
+        error: error.response.data.message || 'Server error occurred'
+      };
+    } else if (error.request) {
+      return {
+        success: false,
+        error: 'Network error - please check your connection'
+      };
+    } else {
+      return {
+        success: false,
+        error: error.message
+      };
+    }
+  }
+};
+
+FILE: lambda/package.json
+----------------------------------------
+{
+  "name": "s3-uploader-lambda",
+  "version": "1.0.0",
+  "description": "Lambda functions for S3 file uploading",
+  "main": "index.js",
+  "scripts": {
+    "install": "npm install",
+    "build": "npm run install",
+    "deploy": "cd ../cdk && npm run deploy"
+  },
+  "dependencies": {
+    "aws-sdk": "^2.1400.0",
+    "multipart-parser": "^0.2.0"
+  },
+  "devDependencies": {},
+  "keywords": ["aws", "lambda", "s3"],
+  "author": "",
+  "license": "MIT"
+}
+
+FILE: lambda/s3-writer.js
+----------------------------------------
+const AWS = require('aws-sdk');
+
+const s3 = new AWS.S3();
+
+const writeToS3 = async (bucketName, key, data, contentType = null) => {
+  try {
+    const params = {
+      Bucket: bucketName,
+      Key: key,
+      Body: data,
+    };
+
+    if (contentType) {
+      params.ContentType = contentType;
+    }
+
+    const result = await s3.putObject(params).promise();
+
+    console.log(`Successfully uploaded ${key} to ${bucketName}`);
+    return {
+      success: true,
+      etag: result.ETag,
+      location: `s3://${bucketName}/${key}`
+    };
+
+  } catch (error) {
+    console.error(`Failed to upload ${key} to ${bucketName}:`, error);
+    throw error;
+  }
+};
+
+const writeFileToS3 = async (bucketName, key, fileBuffer, contentType = null) => {
+  return writeToS3(bucketName, key, fileBuffer, contentType);
+};
+
+const writeTextToS3 = async (bucketName, key, text, contentType = 'text/plain') => {
+  const buffer = Buffer.from(text, 'utf-8');
+  return writeToS3(bucketName, key, buffer, contentType);
+};
+
+module.exports = {
+  writeToS3,
+  writeFileToS3,
+  writeTextToS3
+};
+
+FILE: lambda/upload-file-handler.js
+----------------------------------------
+const { writeFileToS3 } = require('./s3-writer');
+const multipart = require('multipart-parser');
+
+const parseMultipartData = (body, contentType) => {
+  const boundary = contentType.split('boundary=')[1];
+  if (!boundary) {
+    throw new Error('No boundary found in content-type header');
+  }
+
+  const parts = multipart.parse(Buffer.from(body, 'base64'), boundary);
+  const parsedData = {};
+
+  parts.forEach(part => {
+    const name = part.name;
+    if (name === 'file') {
+      parsedData.file = {
+        data: part.data,
+        filename: part.filename,
+        type: part.type
+      };
+    } else {
+      parsedData[name] = part.data.toString();
+    }
+  });
+
+  return parsedData;
+};
+
+exports.handler = async (event) => {
+  console.log('Upload file handler invoked', JSON.stringify(event, null, 2));
+
+  const headers = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Content-Type': 'application/json'
+  };
+
+  // Handle preflight OPTIONS request
+  if (event.httpMethod === 'OPTIONS') {
+    return {
+      statusCode: 200,
+      headers,
+      body: JSON.stringify({ message: 'CORS preflight successful' })
+    };
+  }
+
+  try {
+    if (!event.body) {
+      return {
+        statusCode: 400,
+        headers,
+        body: JSON.stringify({
+          success: false,
+          message: 'No request body provided'
+        })
+      };
+    }
+
+    const contentType = event.headers['content-type'] || event.headers['Content-Type'];
+    if (!contentType || !contentType.includes('multipart/form-data')) {
+      return {
+        statusCode: 400,
+        headers,
+        body: JSON.stringify({
+          success: false,
+          message: 'Content-Type must be multipart/form-data'
+        })
+      };
+    }
+
+    // Parse multipart form data
+    const parsedData = parseMultipartData(event.body, contentType);
+
+    const { bucketName, s3Key } = parsedData;
+    const file = parsedData.file;
+
+    if (!bucketName || !s3Key || !file) {
+      return {
+        statusCode: 400,
+        headers,
+        body: JSON.stringify({
+          success: false,
+          message: 'Missing required fields: bucketName, s3Key, or file'
+        })
+      };
+    }
+
+    // Validate bucket name format
+    if (!/^[a-z0-9.\-_]{1,255}$/.test(bucketName)) {
+      return {
+        statusCode: 400,
+        headers,
+        body: JSON.stringify({
+          success: false,
+          message: 'Invalid bucket name format'
+        })
+      };
+    }
+
+    // Upload file to S3
+    const result = await writeFileToS3(bucketName, s3Key, file.data, file.type);
+
+    return {
+      statusCode: 200,
+      headers,
+      body: JSON.stringify({
+        success: true,
+        message: `File uploaded successfully to s3://${bucketName}/${s3Key}`,
+        etag: result.etag,
+        location: result.location,
+        filename: file.filename,
+        size: file.data.length
+      })
+    };
+
+  } catch (error) {
+    console.error('Upload error:', error);
+
+    let statusCode = 500;
+    let message = 'Internal server error';
+
+    if (error.code === 'NoSuchBucket') {
+      statusCode = 404;
+      message = 'S3 bucket not found';
+    } else if (error.code === 'AccessDenied') {
+      statusCode = 403;
+      message = 'Access denied to S3 bucket';
+    } else if (error.code === 'InvalidBucketName') {
+      statusCode = 400;
+      message = 'Invalid bucket name';
+    }
+
+    return {
+      statusCode,
+      headers,
+      body: JSON.stringify({
+        success: false,
+        message,
+        error: error.message
+      })
+    };
+  }
+};
+
+FILE: lambda/upload-text-handler.js
+----------------------------------------
+const { writeTextToS3 } = require('./s3-writer');
+
+exports.handler = async (event) => {
+  console.log('Upload text handler invoked', JSON.stringify(event, null, 2));
+
+  const headers = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Content-Type': 'application/json'
+  };
+
+  // Handle preflight OPTIONS request
+  if (event.httpMethod === 'OPTIONS') {
+    return {
+      statusCode: 200,
+      headers,
+      body: JSON.stringify({ message: 'CORS preflight successful' })
+    };
+  }
+
+  try {
+    if (!event.body) {
+      return {
+        statusCode: 400,
+        headers,
+        body: JSON.stringify({
+          success: false,
+          message: 'No request body provided'
+        })
+      };
+    }
+
+    let requestData;
+    try {
+      requestData = JSON.parse(event.body);
+    } catch (parseError) {
+      return {
+        statusCode: 400,
+        headers,
+        body: JSON.stringify({
+          success: false,
+          message: 'Invalid JSON in request body'
+        })
+      };
+    }
+
+    const { text, bucketName, s3Key, contentType = 'text/plain' } = requestData;
+
+    if (!text || !bucketName || !s3Key) {
+      return {
+        statusCode: 400,
+        headers,
+        body: JSON.stringify({
+          success: false,
+          message: 'Missing required fields: text, bucketName, or s3Key'
+        })
+      };
+    }
+
+    // Validate bucket name format
+    if (!/^[a-z0-9.\-_]{1,255}$/.test(bucketName)) {
+      return {
+        statusCode: 400,
+        headers,
+        body: JSON.stringify({
+          success: false,
+          message: 'Invalid bucket name format'
+        })
+      };
+    }
+
+    // Validate text content
+    if (typeof text !== 'string' || text.trim().length === 0) {
+      return {
+        statusCode: 400,
+        headers,
+        body: JSON.stringify({
+          success: false,
+          message: 'Text content must be a non-empty string'
+        })
+      };
+    }
+
+    // Upload text to S3
+    const result = await writeTextToS3(bucketName, s3Key, text, contentType);
+
+    return {
+      statusCode: 200,
+      headers,
+      body: JSON.stringify({
+        success: true,
+        message: `Text uploaded successfully to s3://${bucketName}/${s3Key}`,
+        etag: result.etag,
+        location: result.location,
+        contentType,
+        size: Buffer.byteLength(text, 'utf8')
+      })
+    };
+
+  } catch (error) {
+    console.error('Upload error:', error);
+
+    let statusCode = 500;
+    let message = 'Internal server error';
+
+    if (error.code === 'NoSuchBucket') {
+      statusCode = 404;
+      message = 'S3 bucket not found';
+    } else if (error.code === 'AccessDenied') {
+      statusCode = 403;
+      message = 'Access denied to S3 bucket';
+    } else if (error.code === 'InvalidBucketName') {
+      statusCode = 400;
+      message = 'Invalid bucket name';
+    }
+
+    return {
+      statusCode,
+      headers,
+      body: JSON.stringify({
+        success: false,
+        message,
+        error: error.message
+      })
+    };
+  }
+};
+
+FILE: cdk/package.json
+----------------------------------------
+{
+  "name": "s3-uploader-cdk",
+  "version": "0.1.0",
+  "bin": {
+    "s3-uploader-cdk": "bin/s3-uploader-cdk.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc -w",
+    "test": "jest",
+    "cdk": "cdk",
+    "deploy": "npm run build && cdk deploy",
+    "destroy": "cdk destroy",
+    "diff": "cdk diff",
+    "synth": "cdk synth"
+  },
+  "devDependencies": {
+    "@types/jest": "^29.4.0",
+    "@types/node": "18.14.6",
+    "jest": "^29.5.0",
+    "ts-jest": "^29.0.5",
+    "aws-cdk": "2.70.0",
+    "ts-node": "^10.9.1",
+    "typescript": "~4.9.5"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "2.70.0",
+    "constructs": "^10.0.0"
+  }
+}
+
+FILE: cdk/cdk.json
+----------------------------------------
+{
+  "app": "npx ts-node --prefer-ts-exts bin/s3-uploader-cdk.ts",
+  "watch": {
+    "include": [
+      "**"
+    ],
+    "exclude": [
+      "README.md",
+      "cdk*.json",
+      "**/*.d.ts",
+      "**/*.js",
+      "tsconfig.json",
+      "package*.json",
+      "yarn.lock",
+      "node_modules",
+      "test"
+    ]
+  },
+  "context": {
+    "@aws-cdk/aws-lambda:recognizeLayerVersion": true,
+    "@aws-cdk/core:checkSecretUsage": true,
+    "@aws-cdk/core:target-partitions": [
+      "aws",
+      "aws-cn"
+    ],
+    "@aws-cdk-containers/ecs-service-extensions:enableDefaultLogDriver": true,
+    "@aws-cdk/aws-ec2:uniqueImdsv2TemplateName": true,
+    "@aws-cdk/aws-ecs:arnFormatIncludesClusterName": true,
+    "@aws-cdk/aws-iam:minimizePolicies": true,
+    "@aws-cdk/core:validateSnapshotRemovalPolicy": true,
+    "@aws-cdk/aws-codepipeline:crossAccountKeyAliasStackSafeResourceName": true,
+    "@aws-cdk/aws-s3:createDefaultLoggingPolicy": true,
+    "@aws-cdk/aws-sns-subscriptions:restrictSqsDescryption": true,
+    "@aws-cdk/aws-apigateway:disableCloudWatchRole": false,
+    "@aws-cdk/core:enablePartitionLiterals": true,
+    "@aws-cdk/aws-events:eventsTargetQueueSameAccount": true,
+    "@aws-cdk/aws-iam:standardizedServicePrincipals": true,
+    "@aws-cdk/aws-ecs:disableExplicitDeploymentControllerForCircuitBreaker": true,
+    "@aws-cdk/aws-iam:importedRoleStackSafeDefaultPolicyName": true,
+    "@aws-cdk/aws-s3:serverAccessLogsUseBucketPolicy": true,
+    "@aws-cdk/aws-route53-patters:useCertificate": true,
+    "@aws-cdk/customresources:installLatestAwsSdkDefault": false,
+    "@aws-cdk/aws-rds:databaseProxyUniqueResourceName": true,
+    "@aws-cdk/aws-codedeploy:removeAlarmsFromDeploymentGroup": true,
+    "@aws-cdk/aws-apigateway:authorizerChangeDeploymentLogicalId": true,
+    "@aws-cdk/aws-ec2:launchTemplateDefaultUserData": true,
+    "@aws-cdk/aws-secretsmanager:useAttachedSecretResourcePolicyForSecretTargetAttachments": true,
+    "@aws-cdk/aws-redshift:columnId": true,
+    "@aws-cdk/aws-stepfunctions-tasks:enableLoggingConfigurationV2": true,
+    "@aws-cdk/aws-ec2:restrictDefaultSecurityGroup": true,
+    "@aws-cdk/aws-apigateway:requestValidatorUniqueId": true,
+    "@aws-cdk/aws-kms:aliasNameRef": true,
+    "@aws-cdk/aws-autoscaling:generateLaunchTemplateInsteadOfLaunchConfig": true,
+    "@aws-cdk/core:includePrefixInUniqueNameGeneration": true,
+    "@aws-cdk/aws-efs:denyAnonymousAccess": true,
+    "@aws-cdk/aws-opensearchservice:enableLoggingV2": true,
+    "@aws-cdk/aws-ec2:imdsv2InstanceMetadataServiceEndpoint": true,
+    "@aws-cdk/aws-opensearchservice:enableVersionUpgrade": true
+  }
+}
+
+FILE: cdk/tsconfig.json
+----------------------------------------
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "commonjs",
+    "lib": [
+      "es2020"
+    ],
+    "declaration": true,
+    "strict": true,
+    "noImplicitAny": true,
+    "strictNullChecks": true,
+    "noImplicitThis": true,
+    "alwaysStrict": true,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": false,
+    "inlineSourceMap": true,
+    "inlineSources": true,
+    "experimentalDecorators": true,
+    "strictPropertyInitialization": false,
+    "typeRoots": [
+      "./node_modules/@types"
+    ]
+  },
+  "exclude": [
+    "node_modules",
+    "cdk.out"
+  ]
+}
+
+FILE: cdk/bin/s3-uploader-cdk.ts
+----------------------------------------
+#!/usr/bin/env node
+import 'source-map-support/register';
+import * as cdk from 'aws-cdk-lib';
+import { S3UploaderStack } from '../lib/s3-uploader-stack';
+
+const app = new cdk.App();
+new S3UploaderStack(app, 'S3UploaderStack', {
+  env: {
+    account: process.env.CDK_DEFAULT_ACCOUNT,
+    region: process.env.CDK_DEFAULT_REGION,
+  },
+});
+
+FILE: cdk/lib/s3-uploader-stack.ts
+----------------------------------------
+import * as cdk from 'aws-cdk-lib';
+import * as lambda from 'aws-cdk-lib/aws-lambda';
+import * as apigateway from 'aws-cdk-lib/aws-apigateway';
+import * as iam from 'aws-cdk-lib/aws-iam';
+import { Construct } from 'constructs';
+import * as path from 'path';
+
+export class S3UploaderStack extends cdk.Stack {
+  constructor(scope: Construct, id: string, props?: cdk.StackProps) {
+    super(scope, id, props);
+
+    // IAM role for Lambda functions with S3 permissions
+    const lambdaRole = new iam.Role(this, 'S3UploaderLambdaRole', {
+      assumedBy: new iam.ServicePrincipal('lambda.amazonaws.com'),
+      managedPolicies: [
+        iam.ManagedPolicy.fromAwsManagedPolicyName('service-role/AWSLambdaBasicExecutionRole'),
+      ],
+      inlinePolicies: {
+        S3WritePolicy: new iam.PolicyDocument({
+          statements: [
+            new iam.PolicyStatement({
+              effect: iam.Effect.ALLOW,
+              actions: [
+                's3:PutObject',
+                's3:PutObjectAcl',
+                's3:GetObject',
+                's3:GetObjectAcl',
+                's3:DeleteObject'
+              ],
+              resources: ['arn:aws:s3:::*/*'] // Allow access to all S3 objects
+            }),
+            new iam.PolicyStatement({
+              effect: iam.Effect.ALLOW,
+              actions: [
+                's3:ListBucket',
+                's3:GetBucketLocation'
+              ],
+              resources: ['arn:aws:s3:::*'] // Allow access to all S3 buckets
+            })
+          ]
+        })
+      }
+    });
+
+    // Lambda function for file uploads
+    const uploadFileLambda = new lambda.Function(this, 'UploadFileFunction', {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      handler: 'upload-file-handler.handler',
+      code: lambda.Code.fromAsset(path.join(__dirname, '../../lambda')),
+      role: lambdaRole,
+      timeout: cdk.Duration.seconds(30),
+      memorySize: 512,
+      environment: {
+        NODE_ENV: 'production',
+      },
+    });
+
+    // Lambda function for text uploads
+    const uploadTextLambda = new lambda.Function(this, 'UploadTextFunction', {
+      runtime: lambda.Runtime.NODEJS_18_X,
+      handler: 'upload-text-handler.handler',
+      code: lambda.Code.fromAsset(path.join(__dirname, '../../lambda')),
+      role: lambdaRole,
+      timeout: cdk.Duration.seconds(30),
+      memorySize: 256,
+      environment: {
+        NODE_ENV: 'production',
+      },
+    });
+
+    // API Gateway
+    const api = new apigateway.RestApi(this, 'S3UploaderApi', {
+      restApiName: 'S3 Uploader API',
+      description: 'API for uploading files and text to S3',
+      defaultCorsPreflightOptions: {
+        allowOrigins: apigateway.Cors.ALL_ORIGINS,
+        allowMethods: apigateway.Cors.ALL_METHODS,
+        allowHeaders: [
+          'Content-Type',
+          'X-Amz-Date',
+          'Authorization',
+          'X-Api-Key',
+          'X-Amz-Security-Token',
+          'X-Amz-User-Agent'
+        ],
+      },
+    });
+
+    // Lambda integrations
+    const uploadFileIntegration = new apigateway.LambdaIntegration(uploadFileLambda, {
+      requestTemplates: { 'application/json': '{ "statusCode": "200" }' },
+    });
+
+    const uploadTextIntegration = new apigateway.LambdaIntegration(uploadTextLambda, {
+      requestTemplates: { 'application/json': '{ "statusCode": "200" }' },
+    });
+
+    // API endpoints
+    const uploadFileResource = api.root.addResource('upload-file');
+    uploadFileResource.addMethod('POST', uploadFileIntegration);
+    uploadFileResource.addMethod('OPTIONS', new apigateway.MockIntegration({
+      integrationResponses: [{
+        statusCode: '200',
+        responseParameters: {
+          'method.response.header.Access-Control-Allow-Headers': "'Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token,X-Amz-User-Agent'",
+          'method.response.header.Access-Control-Allow-Origin': "'*'",
+          'method.response.header.Access-Control-Allow-Methods': "'OPTIONS,POST'",
+        },
+      }],
+      passthroughBehavior: apigateway.PassthroughBehavior.NEVER,
+      requestTemplates: {
+        'application/json': '{"statusCode": 200}',
+      },
+    }), {
+      methodResponses: [{
+        statusCode: '200',
+        responseParameters: {
+          'method.response.header.Access-Control-Allow-Headers': true,
+          'method.response.header.Access-Control-Allow-Methods': true,
+          'method.response.header.Access-Control-Allow-Origin': true,
+        },
+      }],
+    });
+
+    const uploadTextResource = api.root.addResource('upload-text');
+    uploadTextResource.addMethod('POST', uploadTextIntegration);
+    uploadTextResource.addMethod('OPTIONS', new apigateway.MockIntegration({
+      integrationResponses: [{
+        statusCode: '200',
+        responseParameters: {
+          'method.response.header.Access-Control-Allow-Headers': "'Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token,X-Amz-User-Agent'",
+          'method.response.header.Access-Control-Allow-Origin': "'*'",
+          'method.response.header.Access-Control-Allow-Methods': "'OPTIONS,POST'",
+        },
+      }],
+      passthroughBehavior: apigateway.PassthroughBehavior.NEVER,
+      requestTemplates: {
+        'application/json': '{"statusCode": 200}',
+      },
+    }), {
+      methodResponses: [{
+        statusCode: '200',
+        responseParameters: {
+          'method.response.header.Access-Control-Allow-Headers': true,
+          'method.response.header.Access-Control-Allow-Methods': true,
+          'method.response.header.Access-Control-Allow-Origin': true,
+        },
+      }],
+    });
+
+    // Output the API endpoint URL
+    new cdk.CfnOutput(this, 'ApiGatewayUrl', {
+      value: api.url,
+      description: 'API Gateway endpoint URL for S3 uploader',
+      exportName: 'S3UploaderApiUrl',
+    });
+
+    // Output the individual Lambda function ARNs
+    new cdk.CfnOutput(this, 'UploadFileLambdaArn', {
+      value: uploadFileLambda.functionArn,
+      description: 'ARN of the upload file Lambda function',
+    });
+
+    new cdk.CfnOutput(this, 'UploadTextLambdaArn', {
+      value: uploadTextLambda.functionArn,
+      description: 'ARN of the upload text Lambda function',
+    });
+  }
+}
+
+FILE: .env.example
+----------------------------------------
+# React App Environment Variables
+# Copy this file to .env.local and update with your API Gateway URL
+
+# API Gateway URL (get this after deploying the CDK stack)
+REACT_APP_API_URL=https://your-api-gateway-id.execute-api.us-east-1.amazonaws.com/prod
+
+# Optional: Default S3 bucket name
+REACT_APP_DEFAULT_BUCKET=your-default-bucket-name
+
+FILE: src/components/FileUploader.js
+----------------------------------------
+1 -  import React, { useState, useRef } from 'react';
+1 +  import { useState, useRef } from 'react';
+
+
+FILE: src/components/FileUploader.js
+----------------------------------------
+6 -    const [bucketName, setBucketName] = useState('');
+6 +    const [bucketName, setBucketName] = useState(process.env.REACT_APP_DEFAULT_BUCKET || '');
+
+
+FILE: src/components/TextUploader.js
+----------------------------------------
+1 -  import React, { useState } from 'react';
+1 +  import { useState } from 'react';
+
+
+FILE: src/components/TextUploader.js
+----------------------------------------
+6 -    const [bucketName, setBucketName] = useState('');
+6 +    const [bucketName, setBucketName] = useState(process.env.REACT_APP_DEFAULT_BUCKET || '');
+
+
+FILE: deploy.sh
+----------------------------------------
+#!/bin/bash
+
+# S3 Uploader Application Deployment Script
+
+set -e
+
+echo "🚀 Starting deployment of S3 Uploader Application..."
+
+# Colors for output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+NC='\033[0m' # No Color
+
+# Check if AWS CLI is installed
+if ! command -v aws &> /dev/null; then
+    echo -e "${RED}❌ AWS CLI is not installed. Please install it first.${NC}"
+    exit 1
+fi
+
+# Check if Node.js is installed
+if ! command -v node &> /dev/null; then
+    echo -e "${RED}❌ Node.js is not installed. Please install it first.${NC}"
+    exit 1
+fi
+
+# Check if CDK is installed
+if ! command -v cdk &> /dev/null; then
+    echo -e "${YELLOW}⚠️  AWS CDK is not installed globally. Installing it now...${NC}"
+    npm install -g aws-cdk
+fi
+
+echo "📦 Installing Lambda dependencies..."
+cd lambda
+npm install
+cd ..
+
+echo "📦 Installing CDK dependencies..."
+cd cdk
+npm install
+
+echo "🔨 Building CDK project..."
+npm run build
+
+echo "🚀 Deploying Lambda functions and API Gateway..."
+npm run deploy
+
+echo "📝 Extracting API Gateway URL..."
+API_URL=$(aws cloudformation describe-stacks --stack-name S3UploaderStack --query 'Stacks[0].Outputs[?OutputKey==`ApiGatewayUrl`].OutputValue' --output text)
+
+if [ -z "$API_URL" ]; then
+    echo -e "${RED}❌ Could not retrieve API Gateway URL. Please check the deployment.${NC}"
+    exit 1
+fi
+
+echo -e "${GREEN}✅ API Gateway deployed successfully!${NC}"
+echo -e "${GREEN}📍 API URL: ${API_URL}${NC}"
+
+cd ..
+
+echo "🌐 Setting up React application environment..."
+if [ ! -f ".env.local" ]; then
+    cp .env.example .env.local
+    sed -i "" "s|https://your-api-gateway-id.execute-api.us-east-1.amazonaws.com/prod|${API_URL}|g" .env.local
+    echo -e "${GREEN}✅ Created .env.local with API URL${NC}"
+else
+    echo -e "${YELLOW}⚠️  .env.local already exists. Please update REACT_APP_API_URL manually:${NC}"
+    echo -e "${YELLOW}   REACT_APP_API_URL=${API_URL}${NC}"
+fi
+
+echo "📦 Installing React app dependencies..."
+npm install
+
+echo "🏗️  Building React application..."
+npm run build
+
+echo -e "${GREEN}🎉 Deployment completed successfully!${NC}"
+echo ""
+echo -e "${YELLOW}📋 Next steps:${NC}"
+echo "1. Update .env.local with your API Gateway URL if not done automatically"
+echo "2. Create an S3 bucket for testing"
+echo "3. Run 'npm start' to start the React development server"
+echo "4. Navigate to http://localhost:3000 to use the application"
+echo ""
+echo -e "${GREEN}📍 API Gateway URL: ${API_URL}${NC}"
+echo -e "${GREEN}📁 React build files are in: ./build/${NC}"
+
+[2025-09-18T20:46:54-07:00] User Prompt: Can you add to my s3_writer to make sure it's secure communication on boto3
+
+
+FILE: s3_writer.py
+----------------------------------------
+2 -  from botocore.exceptions import ClientError
+2 +  from botocore.exceptions import ClientError, NoCredentialsError
+3 +  from botocore.config import Config
+7 +  import ssl
+8 +  import certifi
+
+
+FILE: s3_writer.py
+----------------------------------------
+18 -      content_type: Optional[str] = None
+18 +      content_type: Optional[str] = None,
+19 +      use_ssl: bool = True,
+20 +      verify_ssl: bool = True,
+21 +      server_side_encryption: str = 'AES256'
+
+
+FILE: s3_writer.py
+----------------------------------------
+24 -      Write data to an S3 bucket.
+24 +      Write data to an S3 bucket with secure communication.
+35 +          use_ssl: Use HTTPS for communication (default: True)
+36 +          verify_ssl: Verify SSL certificates (default: True)
+37 +          server_side_encryption: Server-side encryption method (default: AES256)
+
+
+FILE: s3_writer.py
+----------------------------------------
+43 -          # Create S3 client
+43 +          # Create secure configuration
+44 +          config = Config(
+45 +              use_ssl=use_ssl,
+46 +              signature_version='s3v4',  # Use latest signature version
+47 +              s3={
+48 +                  'addressing_style': 'virtual'  # Use virtual hosted-style addressing
+49 +              },
+50 +              retries={
+51 +                  'max_attempts': 3,
+52 +                  'mode': 'adaptive'
+53 +              },
+54 +              max_pool_connections=50
+55 +          )
+57 +          # Set up SSL context for certificate verification
+58 +          if verify_ssl and use_ssl:
+59 +              ssl_context = ssl.create_default_context(cafile=certifi.where())
+60 +              ssl_context.check_hostname = True
+61 +              ssl_context.verify_mode = ssl.CERT_REQUIRED
+63 +          # Create S3 client with secure configuration
+69 -              region_name=region_name
+69 +              region_name=region_name,
+70 +              config=config,
+71 +              verify=verify_ssl if use_ssl else False
+
+
+FILE: s3_writer.py
+----------------------------------------
+74 -          # Prepare upload arguments
+75 -          upload_args = {}
+74 +          # Prepare upload arguments with security settings
+75 +          upload_args = {
+76 +              'ServerSideEncryption': server_side_encryption
+77 +          }
+81 +          # Add bucket key encryption if using KMS
+82 +          if server_side_encryption.startswith('aws:kms'):
+83 +              upload_args['BucketKeyEnabled'] = True
+
+
+FILE: s3_writer.py
+----------------------------------------
+109 +      except NoCredentialsError:
+110 +          logging.error("AWS credentials not found. Please configure your credentials.")
+111 +          return False
+113 -          logging.error(f"Failed to upload {key} to {bucket_name}: {e}")
+113 +          error_code = e.response['Error']['Code']
+114 +          if error_code == 'NoSuchBucket':
+115 +              logging.error(f"Bucket {bucket_name} does not exist")
+116 +          elif error_code == 'AccessDenied':
+117 +              logging.error(f"Access denied to bucket {bucket_name}")
+118 +          elif error_code == 'InvalidBucketName':
+119 +              logging.error(f"Invalid bucket name: {bucket_name}")
+120 +          else:
+121 +              logging.error(f"Failed to upload {key} to {bucket_name}: {e}")
+123 +      except ssl.SSLError as e:
+124 +          logging.error(f"SSL/TLS error during upload: {e}")
+125 +          return False
+
+
+FILE: s3_writer.py
+----------------------------------------
+138 -      region_name: str = 'us-east-1'
+138 +      region_name: str = 'us-east-1',
+139 +      use_ssl: bool = True,
+140 +      verify_ssl: bool = True,
+141 +      server_side_encryption: str = 'AES256'
+
+
+FILE: s3_writer.py
+----------------------------------------
+144 -      Upload a local file to S3.
+144 +      Upload a local file to S3 with secure communication.
+154 +          use_ssl: Use HTTPS for communication (default: True)
+155 +          verify_ssl: Verify SSL certificates (default: True)
+156 +          server_side_encryption: Server-side encryption method (default: AES256)
+
+
+FILE: s3_writer.py
+----------------------------------------
+162 -          # Create S3 client
+162 +          # Create secure configuration
+163 +          config = Config(
+164 +              use_ssl=use_ssl,
+165 +              signature_version='s3v4',  # Use latest signature version
+166 +              s3={
+167 +                  'addressing_style': 'virtual'  # Use virtual hosted-style addressing
+168 +              },
+169 +              retries={
+170 +                  'max_attempts': 3,
+171 +                  'mode': 'adaptive'
+172 +              },
+173 +              max_pool_connections=50
+174 +          )
+176 +          # Set up SSL context for certificate verification
+177 +          if verify_ssl and use_ssl:
+178 +              ssl_context = ssl.create_default_context(cafile=certifi.where())
+179 +              ssl_context.check_hostname = True
+180 +              ssl_context.verify_mode = ssl.CERT_REQUIRED
+182 +          # Create S3 client with secure configuration
+188 -              region_name=region_name
+188 +              region_name=region_name,
+189 +              config=config,
+190 +              verify=verify_ssl if use_ssl else False
+193 -          # Upload the file
+194 -          s3_client.upload_file(local_file_path, bucket_name, s3_key)
+193 +          # Prepare upload arguments with security settings
+194 +          extra_args = {
+195 +              'ServerSideEncryption': server_side_encryption
+196 +          }
+198 +          # Add bucket key encryption if using KMS
+199 +          if server_side_encryption.startswith('aws:kms'):
+200 +              extra_args['BucketKeyEnabled'] = True
+202 +          # Upload the file with security settings
+203 +          s3_client.upload_file(local_file_path, bucket_name, s3_key, ExtraArgs=extra_args)
+
+
+FILE: s3_writer.py
+----------------------------------------
+211 +      except NoCredentialsError:
+212 +          logging.error("AWS credentials not found. Please configure your credentials.")
+213 +          return False
+215 -          logging.error(f"Failed to upload {local_file_path} to s3://{bucket_name}/{s3_key}: {e}")
+215 +          error_code = e.response['Error']['Code']
+216 +          if error_code == 'NoSuchBucket':
+217 +              logging.error(f"Bucket {bucket_name} does not exist")
+218 +          elif error_code == 'AccessDenied':
+219 +              logging.error(f"Access denied to bucket {bucket_name}")
+220 +          elif error_code == 'InvalidBucketName':
+221 +              logging.error(f"Invalid bucket name: {bucket_name}")
+222 +          else:
+223 +              logging.error(f"Failed to upload {local_file_path} to s3://{bucket_name}/{s3_key}: {e}")
+225 +      except ssl.SSLError as e:
+226 +          logging.error(f"SSL/TLS error during upload: {e}")
+227 +          return False
+
+
+FILE: s3_writer.py
+----------------------------------------
+9 +  import re
+
+
+FILE: s3_writer.py
+----------------------------------------
+11 +  def validate_bucket_name(bucket_name: str) -> bool:
+12 +      """
+13 +      Validate S3 bucket name according to AWS naming rules for security.
+15 +      Args:
+16 +          bucket_name: The bucket name to validate
+18 +      Returns:
+19 +          bool: True if valid, False otherwise
+20 +      """
+21 +      if not bucket_name or len(bucket_name) < 3 or len(bucket_name) > 63:
+22 +          return False
+24 +      # Check for valid characters (lowercase letters, numbers, dots, hyphens)
+25 +      if not re.match(r'^[a-z0-9.\-]+$', bucket_name):
+26 +          return False
+28 +      # Must start and end with alphanumeric character
+29 +      if not re.match(r'^[a-z0-9].*[a-z0-9]$', bucket_name):
+30 +          return False
+32 +      # Must not contain consecutive periods
+33 +      if '..' in bucket_name:
+34 +          return False
+36 +      # Must not be formatted as IP address
+37 +      if re.match(r'^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$', bucket_name):
+38 +          return False
+40 +      # Must not start with 'xn--' (punycode)
+41 +      if bucket_name.startswith('xn--'):
+42 +          return False
+44 +      # Must not end with '-s3alias'
+45 +      if bucket_name.endswith('-s3alias'):
+46 +          return False
+48 +      return True
+50 +  def validate_object_key(key: str) -> bool:
+51 +      """
+52 +      Validate S3 object key for security concerns.
+54 +      Args:
+55 +          key: The object key to validate
+57 +      Returns:
+58 +          bool: True if valid, False otherwise
+59 +      """
+60 +      if not key or len(key) > 1024:
+61 +          return False
+63 +      # Check for potentially dangerous characters
+64 +      dangerous_chars = ['\', '
+']
+65 +      for char in dangerous_chars:
+66 +          if char in key:
+67 +              return False
+69 +      # Prevent directory traversal
+70 +      if '../' in key or '..\' in key:
+71 +          return False
+73 +      return True
+
